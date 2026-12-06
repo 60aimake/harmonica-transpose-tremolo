@@ -43,8 +43,10 @@ button{font-family:inherit;font-size:18px;cursor:pointer}
 .seg text.alt2{font-size:12px;text-anchor:middle;fill:var(--dim)}
 .mseg circle{fill:#fbfbfd;stroke:#e2e6ec;stroke-width:2}
 .mseg text{font-size:13px;font-weight:700;text-anchor:middle;fill:#8b93a1}
-.mseg.rel circle{fill:#fff8e1;stroke:#b4860b;stroke-width:3}
-.mseg.rel text{fill:#8a6508}
+/* 2026-12-06 : 안쪽 단조 칸은 **참고**일 뿐이다.
+   노랑(지금 키)과 같은 색을 쓰면 「지금 키가 단조」로 읽힌다 — 회색 점선으로 바꾼다 */
+.mseg.rel circle{fill:#f4f6fa;stroke:#9aa3b0;stroke-width:2;stroke-dasharray:3 3}
+.mseg.rel text{fill:#5b6472}
 .own{fill:var(--go)}
 .shift{text-align:center;font-size:21px;margin:4px 0 2px}
 .shift b{font-size:30px}
@@ -64,6 +66,12 @@ button{font-family:inherit;font-size:18px;cursor:pointer}
 .seg:hover circle{fill:#f0f3f8}
 .seg.from circle{fill:#fff3cd;stroke:#b4860b;stroke-width:4}
 .seg.to circle{fill:var(--go2);stroke:var(--go);stroke-width:4}
+/* 2026-12-06 : 지금 키와 바꿀 키가 같은 칸이면 둘 다 보이게 한다
+   (전에는 초록이 노랑을 덮어, 「지금 키」 노랑이 한 번도 안 보였다) */
+.seg.from.to circle{fill:var(--go2);stroke:#b4860b;stroke-width:5}
+.seg .mark{font-size:11px;font-weight:700;text-anchor:middle;fill:#8a6508}
+.seg.to .mark{fill:#1a7f37}
+.seg.from.to .mark{fill:#8a6508}
 .seg text.k{font-size:20px;font-weight:700;text-anchor:middle;fill:var(--ink)}
 .seg text.s{font-size:13px;text-anchor:middle;fill:var(--dim)}
 
@@ -153,9 +161,11 @@ small{color:var(--dim)}
     <div class="ttl">지금 키 확인</div><div class="tag" id="t3">—</div><div class="arrow">›</div></div>
   <div class="body">
     <div>도구가 찾은 키입니다. <b>틀리면 원에서 눌러 고치세요.</b></div>
-    <div class="note">노란 칸 = 지금 반주의 키 &nbsp;·&nbsp; 초록 칸 = 바꿀 키 &nbsp;·&nbsp;
-      <span style="color:#1a7f37">●</span> = 갖고 계신 하모니카 &nbsp;·&nbsp; 칸 아래는 조표(♯·♭ 개수) 또는 다른 이름</div>
-    <svg id="circle" viewBox="0 0 420 420" width="420" height="420"></svg>
+    <div class="note">칸 <b>위의 글자</b>를 보세요 — <b>「지금」</b> = 지금 반주의 키 &nbsp;·&nbsp; <b>「바꿀」</b> = 바꿀 키 &nbsp;·&nbsp;
+      <b>「지금=바꿀」</b> = 안 바꿈<br>
+      <span style="color:#1a7f37">●</span> = 갖고 계신 하모니카 &nbsp;·&nbsp; 칸 아래는 조표(♯·♭ 개수) 또는 다른 이름<br>
+      <b>안쪽 회색 점선 칸은 「같은 조표의 단조」일 뿐입니다.</b> 지금 키가 아닙니다</div>
+    <svg id="circle" viewBox="0 -18 420 438" width="420" height="438"></svg>
     <div class="shift" id="shiftBox"></div>
     <div id="keyMsg"></div>
   </div>
@@ -736,10 +746,14 @@ function drawCircle(){
     var ang=(i/12)*2*Math.PI - Math.PI/2;
     var x=cx+Ro*Math.cos(ang), y=cy+Ro*Math.sin(ang);
     var F=FIFTHS[i];
-    var cls='seg'+(F.pc===state.fromPc?' from':'')+(F.pc===state.toPc?' to':'');
+    var isFrom=(F.pc===state.fromPc), isTo=(F.pc===state.toPc);
+    var cls='seg'+(isFrom?' from':'')+(isTo?' to':'');
     var own=state.have.indexOf(F.pc)>=0;
+    /* 2026-12-06 : 색만으로는 헷갈린다.  칸 위에 글자로 못 박는다 */
+    var mark = isFrom&&isTo ? '지금=바꿀' : (isFrom ? '지금' : (isTo ? '바꿀' : ''));
     s+='<g class="'+cls+'" onclick="pickKey('+F.pc+',event)">'+
        '<circle cx="'+x+'" cy="'+y+'" r="'+ro+'"></circle>'+
+       (mark? '<text class="mark" x="'+x+'" y="'+(y-ro-6)+'">'+mark+'</text>':'')+
        (own? '<circle class="own" cx="'+x+'" cy="'+(y-21)+'" r="3.5"></circle>':'')+
        '<text class="k" x="'+x+'" y="'+(y+1)+'">'+F.n+'</text>'+
        (F.alt? '<text class="alt2" x="'+x+'" y="'+(y+15)+'">='+F.alt+'</text>'
@@ -758,10 +772,23 @@ function drawCircle(){
     ' &nbsp;·&nbsp; 같은 조표의 단조 : '+ff.min+' → '+tt.min+'</div>';
 }
 var pickWhich='to';
+/* 2026-12-06 : 지금 키를 손으로 고치면 윗줄 표시와 아래 글도 같이 바꾼다
+   전에는 속(state)만 바뀌고 글자는 옛 키 그대로여서,
+   고쳐도 안 고쳐진 것처럼 보였다 */
+function showFromByHand(){
+  tag('t3', nameOf(state.fromPc)+' 장조');
+  var km=document.getElementById('keyMsg');
+  if(km) km.innerHTML =
+    '<div class="hit"><div class="big">지금 키 : '+bothOf(state.fromPc)+' 장조</div>'+
+    '<b>손으로 고치셨습니다.</b> 도구가 찾은 키가 아닙니다.<br>'+
+    '<small>같은 조표의 단조는 '+infoOf(state.fromPc).min+' 입니다. 1단계는 장조만 다룹니다.</small></div>';
+}
 function pickKey(pc,ev){
-  if(ev && ev.shiftKey){ state.fromPc=pc; }
-  else if(pickWhich==='from'){ state.fromPc=pc; pickWhich='to'; }
+  var byHand=false;
+  if(ev && ev.shiftKey){ state.fromPc=pc; byHand=true; }
+  else if(pickWhich==='from'){ state.fromPc=pc; pickWhich='to'; byHand=true; }
   else { state.toPc=pc; }
+  if(byHand) showFromByHand();
   drawCircle(); refresh();
 }
 document.addEventListener('keydown',function(e){ if(e.key==='f') pickWhich='from'; });
@@ -1211,6 +1238,6 @@ loadHave(); drawKeys(); refresh();
   window.addEventListener('resize', function(){ if(state.buf) drawWave(); });
 })();
 </script>
-<div id="toolver" style="margin:22px auto 28px;max-width:760px;text-align:center;color:#8a93a6;font-size:12px;line-height:1.8">반주(MR) 변경툴 <b style="color:#2f6fde">v1.3.0</b> &middot; 2026-11-21<br>자르기 · 조 바꾸기 · 빠르기 · 음량 맞추기</div>
+<div id="toolver" style="margin:22px auto 28px;max-width:760px;text-align:center;color:#8a93a6;font-size:12px;line-height:1.8">반주(MR) 변경툴 <b style="color:#2f6fde">v1.3.1</b> &middot; 2026-12-06<br>자르기 · 조 바꾸기 · 빠르기 · 음량 맞추기</div>
 </body>
 </html>
